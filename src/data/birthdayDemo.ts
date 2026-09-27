@@ -1,7 +1,7 @@
 export type BirthdayMemory = { src: string; caption: string };
 
 export const birthdayDemo = {
-  recipientName: 'Ananya',
+  recipientName: 'Ishika',
   senderName: 'Your Best Friend',
   age: 21,
   birthdayDate: 'September 27',
@@ -11,7 +11,7 @@ I hope this year brings you everything you've been wishing for — more laughter
 
 Never forget how loved and special you are.
 
-Happy Birthday, Ananya ❤️`,
+Happy Birthday, Ishika ❤️`,
   music: '/assets/audio/AUDIO-2026-09-27-17-32-54.aac',
   musicFallback: '/assets/audio/AUDIO-2026-09-27-17-32-54.aac',
   primaryPhoto: '/assets/photos/memory-1.jpg',

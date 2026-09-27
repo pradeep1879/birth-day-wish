@@ -222,6 +222,13 @@ function IntroScene({
     </div>
   );
 }
+
+function useCurrentTime() {
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+  useEffect(() => { const interval = window.setInterval(() => setCurrentTime(new Date()), 1000); return () => window.clearInterval(interval); }, []);
+  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).format(currentTime);
+}
+
 function CountdownScene({
   form,
   onNext,
@@ -229,7 +236,8 @@ function CountdownScene({
   form: BirthdayData;
   onNext: () => void;
 }) {
-  const [count, setCount] = useState(form.date ? "00 : 00 : 00" : "3");
+  const [count, setCount] = useState("3");
+  const currentTime = useCurrentTime();
   useEffect(() => {
     if (form.date) return;
     if (count === "1") {
@@ -247,7 +255,8 @@ function CountdownScene({
           Someone crafted something magical for
         </span>
         <h1 className="recipient-script">{form.name || "you"}</h1>
-        <div className="countdown-number">{count}</div>
+        <div className="clock-label">Right now, somewhere in the world...</div>
+        <div className="countdown-number">{form.date ? currentTime : count}</div>
         <p>Take a breath. Your little universe is ready.</p>
         <SceneButton onClick={onNext}>
           Begin <Sparkles size={15} />
@@ -550,63 +559,23 @@ function FinalScene({
   form: BirthdayData;
   onReplay: () => void;
 }) {
-  const [shared, setShared] = useState(false);
-  const share = async () => {
-    if (navigator.share)
-      await navigator.share({
-        title: `A birthday surprise for ${form.name}`,
-        text: "Someone made you a little birthday universe.",
-      });
-    else {
-      await navigator.clipboard?.writeText(window.location.href);
-      setShared(true);
-    }
-  };
-  const downloadStory = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 1920;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const g = ctx.createRadialGradient(540, 500, 20, 540, 960, 1200);
-    g.addColorStop(0, "#4b2762");
-    g.addColorStop(1, "#080611");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 1080, 1920);
-    const finish = () => { ctx.fillStyle = "#f4c2bd"; ctx.textAlign = "center"; ctx.font = "italic 86px Georgia"; ctx.fillText("Happy Birthday", 540, 720); ctx.font = "bold 118px Georgia"; ctx.fillText(`${form.name || "you"}!`, 540, 860); ctx.font = "32px sans-serif"; ctx.fillStyle = "#e6d6e3"; ctx.fillText("made with love · bloom", 540, 1700); const a = document.createElement("a"); a.download = "birthday-story.png"; a.href = canvas.toDataURL("image/png"); a.click(); };
-    const image = new Image(); image.onload = () => { ctx.save(); ctx.globalAlpha = .92; ctx.drawImage(image, 180, 170, 720, 430); ctx.restore(); finish(); }; image.onerror = finish; image.src = form.photo || birthdayDemo.primaryPhoto;
-  };
+  const currentTime = useCurrentTime();
+  const hearts = useMemo(() => Array.from({ length: 11 }, (_, index) => ({ id: index, left: `${8 + index * 8}%`, delay: `${index * .45}s`, duration: `${5 + (index % 4) * .8}s`, size: `${12 + (index % 4) * 4}px` })), []);
+  const confetti = useMemo(() => Array.from({ length: 5 }, (_, index) => ({ id: index, left: `${16 + index * 17}%`, delay: `${index * 1.4}s` })), []);
   return (
-    <div className="journey-scene final-scene">
+    <div className="journey-scene final-scene" onClick={onReplay} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onReplay(); }} aria-label="Tap anywhere to replay">
       <StarField />
-      <div className="final-hearts">♡　✦　♡</div>
+      <div className="final-sparkles" aria-hidden="true">{[0, 1, 2, 3].map((sparkle) => <i key={sparkle}>✦</i>)}</div>
+      <div className="final-floating-hearts" aria-hidden="true">{hearts.map((heart) => <i key={heart.id} style={{ left: heart.left, animationDelay: heart.delay, animationDuration: heart.duration, fontSize: heart.size }}>♡</i>)}</div>
+      <div className="final-confetti" aria-hidden="true">{confetti.map((piece) => <i key={piece.id} style={{ left: piece.left, animationDelay: piece.delay }} />)}</div>
       <div className="scene-copy">
-        <span className="scene-kicker">One more thing...</span>
-        <h1>
-          You deserve all the
-          <br />
-          <em>happiness in the world.</em>
-        </h1>
-        <div className="final-divider">✦</div>
-        <AssetImage src={form.photo || birthdayDemo.primaryPhoto} alt="" className="final-photo" />
-        <h2>
-          Happy Birthday,
-          <br />
-          <strong>{form.name || "beautiful human"} ❤️</strong>
-        </h2>
-        <p>Keep this little universe close. It was made just for you.</p>
-        <div className="final-actions">
-          <SceneButton onClick={share}>
-            <Share2 size={15} />{" "}
-            {shared ? "Link copied" : "Share this birthday"}
-          </SceneButton>
-          <SceneButton secondary onClick={downloadStory}>
-            Create Instagram story <Sparkles size={15} />
-          </SceneButton>
-          <button className="replay-link" onClick={onReplay}>
-            <RotateCcw size={14} /> Replay the surprise
-          </button>
-        </div>
+        <span className="scene-kicker final-kicker">One last thing...</span>
+        <AssetImage src={form.photo || birthdayDemo.primaryPhoto} alt={`${form.name} portrait`} className="final-photo" />
+        <h2 className="final-title">Happy Birthday,<br/><strong>{form.name || "beautiful human"} ❤️</strong></h2>
+        <p className="final-wish">May this year bring you more laughter,<br/>more adventures, and more beautiful memories.</p>
+        <p className="final-love">With love, always.</p>
+        <div className="final-clock"><span>Right now, somewhere in the world...</span>{currentTime}</div>
+        <span className="final-replay-hint">tap anywhere to replay</span>
       </div>
     </div>
   );
