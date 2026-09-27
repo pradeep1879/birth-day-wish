@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -69,10 +69,20 @@ const nextScene: Record<BirthdayScene, BirthdayScene> = {
   final: "final",
 };
 
+const birthdayAudio = typeof Audio !== "undefined" ? new Audio() : null;
+let configuredAudioSource = "";
+async function startBirthdayMusic() {
+  if (!birthdayAudio) return;
+  if (!configuredAudioSource) { configuredAudioSource = birthdayDemo.music; birthdayAudio.src = configuredAudioSource; birthdayAudio.preload = "auto"; birthdayAudio.volume = .62; }
+  try { await birthdayAudio.play(); } catch (error) { console.warn("Birthday music could not start:", error); }
+}
+function resetBirthdayMusic() { if (!birthdayAudio) return; birthdayAudio.pause(); birthdayAudio.currentTime = 0; }
+
 function useScene() {
   const [scene, setScene] = useState<BirthdayScene>("intro");
   const [key, setKey] = useState(0);
   const go = (next: BirthdayScene) => {
+    if (next === "intro") resetBirthdayMusic();
     setKey((k) => k + 1);
     setScene(next);
   };
@@ -119,12 +129,12 @@ function AssetImage({ src, alt, className }: { src: string; alt: string; classNa
 }
 
 function useBirthdayMusic(source: string, fallback: string) {
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(() => Boolean(birthdayAudio && !birthdayAudio.paused));
   const [muted, setMuted] = useState(false);
-  const [audio] = useState(() => new Audio());
-  useEffect(() => { audio.preload = "metadata"; audio.src = source; audio.volume = .62; const onError = () => { if (audio.src.endsWith(source)) audio.src = fallback; }; audio.addEventListener("error", onError); return () => { audio.pause(); audio.removeEventListener("error", onError); audio.src = ""; }; }, [audio, source, fallback]);
-  const toggle = async () => { try { if (playing) { audio.pause(); setPlaying(false); } else { await audio.play(); setPlaying(true); } } catch { setPlaying(false); } };
-  const toggleMute = () => { audio.muted = !muted; setMuted(!muted); };
+  const audio = birthdayAudio;
+  useEffect(() => { if (!audio) return; setPlaying(!audio.paused); const onPlay = () => setPlaying(true); const onPause = () => setPlaying(false); const onError = () => { if (fallback && !audio.src.endsWith(fallback)) { audio.src = fallback; configuredAudioSource = fallback; } }; audio.addEventListener("play", onPlay); audio.addEventListener("pause", onPause); audio.addEventListener("error", onError); return () => { audio.removeEventListener("play", onPlay); audio.removeEventListener("pause", onPause); audio.removeEventListener("error", onError); }; }, [audio, fallback]);
+  const toggle = async () => { if (!audio) return; try { if (playing) { audio.pause(); } else { await startBirthdayMusic(); } } catch { setPlaying(false); } };
+  const toggleMute = () => { if (!audio) return; audio.muted = !muted; setMuted(!muted); };
   return { playing, muted, toggle, toggleMute };
 }
 
@@ -205,7 +215,7 @@ function IntroScene({
           <br />
           <em>a birthday wish like this...</em>
         </h1>
-        <SceneButton onClick={onNext}>
+        <SceneButton onClick={() => { void startBirthdayMusic(); onNext(); }}>
           Tap to continue <ArrowRight size={16} />
         </SceneButton>
       </div>
@@ -320,17 +330,33 @@ function MusicScene({ onNext }: { onNext: () => void }) {
     </div>
   );
 }
+type BalloonId = "pink" | "orange" | "green" | "blue" | "purple";
+const balloonColors: BalloonId[] = ["pink", "orange", "green", "blue", "purple"];
+
+function Balloon({ id, index, disabled, onPop, onDone }: { id: BalloonId; index: number; disabled: boolean; onPop: (id: BalloonId, point: { x: number; y: number }) => void; onDone: (id: BalloonId) => void }) {
+  const [state, setState] = useState<"idle" | "popping" | "popped">("idle");
+  const ref = useRef<HTMLButtonElement>(null);
+  const pop = () => { if (disabled || state !== "idle" || !ref.current) return; const rect = ref.current.getBoundingClientRect(); navigator.vibrate?.(20); setState("popping"); onPop(id, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }); window.setTimeout(() => { setState("popped"); onDone(id); }, 620); };
+  if (state === "popped") return null;
+  return <button ref={ref} aria-label={`Pop ${id} balloon`} className={`balloon ${id} ${state}`} style={{ animationDelay: `${index * -.6}s`, animationDuration: `${4.2 + (index % 4) * .45}s` }} onClick={pop}><i /></button>;
+}
+
+function BalloonBurst({ x, y, final }: { x: number; y: number; final: boolean }) {
+  const pieces = useMemo(() => Array.from({ length: final ? 24 : 15 }, (_, index) => ({ id: index, angle: index * (360 / (final ? 24 : 15)), distance: 35 + (index % 5) * 12, color: ["#f7b1c7", "#fff7d3", "#bc8bea", "#8ed6f0", "#f2c577"][index % 5] })), [final]);
+  return <div className="balloon-burst" style={{ left: x, top: y }} aria-hidden="true"><div className="burst-glow" />{pieces.map((piece) => <i key={piece.id} className={piece.id % 3 === 0 ? "confetti-piece star" : "confetti-piece"} style={{ background: piece.color, ["--angle" as string]: `${piece.angle}deg`, ["--distance" as string]: `${piece.distance}px` }}>{piece.id % 3 === 0 ? "✦" : ""}</i>)}</div>;
+}
+
 function BalloonsScene({ onNext }: { onNext: () => void }) {
-  const [popped, setPopped] = useState<number[]>([]);
-  const balloons = ["pink", "orange", "green", "blue", "purple"];
-  useEffect(() => {
-    if (popped.length === balloons.length) {
-      const t = window.setTimeout(onNext, 1000);
-      return () => window.clearTimeout(t);
-    }
-  }, [popped.length]);
+  const [popped, setPopped] = useState<Set<BalloonId>>(new Set());
+  const [bursts, setBursts] = useState<Array<{ id: string; x: number; y: number; final: boolean }>>([]);
+  const [celebration, setCelebration] = useState(false);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const doneTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => { if (doneTimer.current) window.clearTimeout(doneTimer.current); }, []);
+  const handlePop = (id: BalloonId, point: { x: number; y: number }) => { const final = popped.size === balloonColors.length - 1; const bounds = sceneRef.current?.getBoundingClientRect(); const localPoint = { x: point.x - (bounds?.left || 0), y: point.y - (bounds?.top || 0) }; setBursts((items) => [...items, { id: `${id}-${Date.now()}`, ...localPoint, final }]); if (final) setCelebration(true); };
+  const handleDone = (id: BalloonId) => { setPopped((previous) => { const next = new Set(previous); next.add(id); return next; }); if (popped.size === balloonColors.length - 1) doneTimer.current = window.setTimeout(onNext, 1100); };
   return (
-    <div className="journey-scene balloons-scene">
+    <div ref={sceneRef} className="journey-scene balloons-scene">
       <StarField />
       <div className="scene-copy balloon-copy">
         <span className="scene-kicker">A little bit of fun</span>
@@ -339,27 +365,12 @@ function BalloonsScene({ onNext }: { onNext: () => void }) {
           <br />
           <em>balloons!</em>
         </h1>
-        <p>{balloons.length - popped.length} left to go</p>
+        <p>{celebration ? "You found them all! ❤️" : `${balloonColors.length - popped.size} left to go`}</p>
       </div>
       <div className="balloon-cluster">
-        {balloons.map((color, i) =>
-          popped.includes(i) ? (
-            <span className="pop-burst" key={color}>
-              ✦
-            </span>
-          ) : (
-            <button
-              aria-label={`Pop ${color} balloon`}
-              key={color}
-              className={`balloon ${color}`}
-              style={{ animationDelay: `${i * -0.6}s` }}
-              onClick={() => setPopped((p) => [...p, i])}
-            >
-              <i />
-            </button>
-          ),
-        )}
+        {balloonColors.map((color, index) => <Balloon key={color} id={color} index={index} disabled={popped.has(color)} onPop={handlePop} onDone={handleDone} />)}
       </div>
+      {bursts.map((burst) => <BalloonBurst key={burst.id} {...burst} />)}
       <div className="balloon-hint">
         Tap each one to pop <span>♡</span>
       </div>
@@ -456,9 +467,11 @@ function MemoriesScene({
   form: BirthdayData;
   onNext: () => void;
 }) {
-  const [index, setIndex] = useState(0);
-  const memories = form.memories.length ? form.memories : [form.photo || ""];
-  const current = memories[index % memories.length];
+  const [currentMemoryIndex, setCurrentMemoryIndex] = useState(0);
+  const memories = form.memories.map((src, index) => ({ id: `memory-${index + 1}`, src, caption: form.memoryCaptions?.[index] || "A favorite moment" }));
+  const currentMemory = memories[currentMemoryIndex];
+  const goNext = () => setCurrentMemoryIndex((previous) => Math.min(previous + 1, memories.length - 1));
+  const goPrevious = () => setCurrentMemoryIndex((previous) => Math.max(previous - 1, 0));
   return (
     <div className="journey-scene memories-scene">
       <StarField />
@@ -472,39 +485,12 @@ function MemoriesScene({
         <p className="swipe-sub">(Tap the cards to turn the page)</p>
       </div>
       <div className="memory-deck">
-        {memories.slice(0, 4).map((src, i) => (
-          <div
-            key={`${src}-${i}`}
-            className="memory-card"
-            style={{
-              transform: `rotate(${(i - (index % memories.length)) * 5 - 4}deg) translate(${(i - (index % memories.length)) * 4}px, ${(i - (index % memories.length)) * -5}px)`,
-              zIndex: memories.length - i,
-            }}
-          >
-            {src ? (
-              <AssetImage src={src} alt="A favorite memory" />
-            ) : (
-              <div className="memory-placeholder">✦</div>
-            )}
-            <span>
-              {
-                form.memoryCaptions?.[i] || "A favorite moment"
-              }
-            </span>
-          </div>
-        ))}
+        {memories.length > 1 && <div className="memory-back-card" aria-hidden="true" />}
+        {currentMemory && <div className="memory-card active" key={currentMemory.id}><AssetImage src={currentMemory.src} alt={currentMemory.caption} /><span>{currentMemory.caption}</span></div>}
       </div>
-      <button
-        className="deck-tap"
-        aria-label="Next memory"
-        onClick={() =>
-          index + 1 >= memories.length ? onNext() : setIndex(index + 1)
-        }
-      >
-        <ArrowRight size={18} />
-      </button>
+      <div className="memory-controls"><button className="deck-tap previous" aria-label="Previous memory" onClick={goPrevious} disabled={currentMemoryIndex === 0}><ArrowLeft size={18} /></button><button className="deck-tap" aria-label="Next memory" onClick={() => currentMemoryIndex + 1 >= memories.length ? onNext() : goNext()}><ArrowRight size={18} /></button></div>
       <div className="deck-count">
-        {index + 1} / {memories.length}
+        {currentMemoryIndex + 1} / {memories.length}
       </div>
     </div>
   );
@@ -587,19 +573,8 @@ function FinalScene({
     g.addColorStop(1, "#080611");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 1080, 1920);
-    ctx.fillStyle = "#f4c2bd";
-    ctx.textAlign = "center";
-    ctx.font = "italic 86px Georgia";
-    ctx.fillText("Happy Birthday", 540, 720);
-    ctx.font = "bold 118px Georgia";
-    ctx.fillText(`${form.name || "you"}!`, 540, 860);
-    ctx.font = "32px sans-serif";
-    ctx.fillStyle = "#e6d6e3";
-    ctx.fillText("made with love · bloom", 540, 1700);
-    const a = document.createElement("a");
-    a.download = "birthday-story.png";
-    a.href = canvas.toDataURL("image/png");
-    a.click();
+    const finish = () => { ctx.fillStyle = "#f4c2bd"; ctx.textAlign = "center"; ctx.font = "italic 86px Georgia"; ctx.fillText("Happy Birthday", 540, 720); ctx.font = "bold 118px Georgia"; ctx.fillText(`${form.name || "you"}!`, 540, 860); ctx.font = "32px sans-serif"; ctx.fillStyle = "#e6d6e3"; ctx.fillText("made with love · bloom", 540, 1700); const a = document.createElement("a"); a.download = "birthday-story.png"; a.href = canvas.toDataURL("image/png"); a.click(); };
+    const image = new Image(); image.onload = () => { ctx.save(); ctx.globalAlpha = .92; ctx.drawImage(image, 180, 170, 720, 430); ctx.restore(); finish(); }; image.onerror = finish; image.src = form.photo || birthdayDemo.primaryPhoto;
   };
   return (
     <div className="journey-scene final-scene">
@@ -613,6 +588,7 @@ function FinalScene({
           <em>happiness in the world.</em>
         </h1>
         <div className="final-divider">✦</div>
+        <AssetImage src={form.photo || birthdayDemo.primaryPhoto} alt="" className="final-photo" />
         <h2>
           Happy Birthday,
           <br />

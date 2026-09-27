@@ -12,14 +12,12 @@ I hope this year brings you everything you've been wishing for — more laughter
 Never forget how loved and special you are.
 
 Happy Birthday, Ananya ❤️`,
-  music: '/assets/audio/birthday.mp3',
-  musicFallback: '/assets/audio/birthday-demo.wav',
+  music: '/assets/audio/AUDIO-2026-09-27-17-32-54.aac',
+  musicFallback: '/assets/audio/AUDIO-2026-09-27-17-32-54.aac',
   primaryPhoto: '/assets/photos/memory-1.jpg',
   memories: [
-    { src: '/assets/photos/memory-1.jpg', caption: 'That smile ❤️' },
-    { src: '/assets/photos/memory-2.jpg', caption: 'One of our favorite days' },
-    { src: '/assets/photos/memory-3.jpg', caption: 'Always making memories' },
-    { src: '/assets/photos/memory-4.jpg', caption: 'More adventures soon ✨' },
+    { src: '/assets/photos/memory-2.jpg', caption: 'A memory worth keeping ❤️' },
+    { src: '/assets/photos/memory-3.jpg', caption: 'One of my favorite moments ✨' },
   ],
   cakeAsset: '/assets/illustrations/cake.svg',
   envelopeAsset: '/assets/illustrations/envelope.svg',
