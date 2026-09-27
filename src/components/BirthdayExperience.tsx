@@ -358,11 +358,13 @@ function BalloonBurst({ x, y, final }: { x: number; y: number; final: boolean })
 function BalloonsScene({ onNext }: { onNext: () => void }) {
   const [popped, setPopped] = useState<Set<BalloonId>>(new Set());
   const [bursts, setBursts] = useState<Array<{ id: string; x: number; y: number; final: boolean }>>([]);
+  const [revealedWords, setRevealedWords] = useState<string[]>([]);
   const [celebration, setCelebration] = useState(false);
   const sceneRef = useRef<HTMLDivElement>(null);
+  const popWords = ["You", "are", "loved", "beyond", "measure"];
   const doneTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => { if (doneTimer.current) window.clearTimeout(doneTimer.current); }, []);
-  const handlePop = (id: BalloonId, point: { x: number; y: number }) => { const final = popped.size === balloonColors.length - 1; const bounds = sceneRef.current?.getBoundingClientRect(); const localPoint = { x: point.x - (bounds?.left || 0), y: point.y - (bounds?.top || 0) }; setBursts((items) => [...items, { id: `${id}-${Date.now()}`, ...localPoint, final }]); if (final) setCelebration(true); };
+  const handlePop = (id: BalloonId, point: { x: number; y: number }) => { const final = popped.size === balloonColors.length - 1; const bounds = sceneRef.current?.getBoundingClientRect(); const localPoint = { x: point.x - (bounds?.left || 0), y: point.y - (bounds?.top || 0) }; setBursts((items) => [...items, { id: `${id}-${Date.now()}`, ...localPoint, final }]); setRevealedWords((words) => [...words, popWords[popped.size]]); if (final) setCelebration(true); };
   const handleDone = (id: BalloonId) => { setPopped((previous) => { const next = new Set(previous); next.add(id); return next; }); if (popped.size === balloonColors.length - 1) doneTimer.current = window.setTimeout(onNext, 1100); };
   return (
     <div ref={sceneRef} className="journey-scene balloons-scene">
@@ -379,6 +381,7 @@ function BalloonsScene({ onNext }: { onNext: () => void }) {
       <div className="balloon-cluster">
         {balloonColors.map((color, index) => <Balloon key={color} id={color} index={index} disabled={popped.has(color)} onPop={handlePop} onDone={handleDone} />)}
       </div>
+      {revealedWords.length > 0 && <div className="balloon-word-reveal" aria-live="polite">{revealedWords.map((word, index) => <span key={`${word}-${index}`}>{word}</span>)}</div>}
       {bursts.map((burst) => <BalloonBurst key={burst.id} {...burst} />)}
       <div className="balloon-hint">
         Tap each one to pop <span>♡</span>
