@@ -78,6 +78,7 @@ async function startBirthdayMusic() {
     birthdayAudio.src = configuredAudioSource;
     birthdayAudio.preload = "auto";
     birthdayAudio.volume = 0.62;
+    birthdayAudio.loop = true;
   }
   try {
     await birthdayAudio.play();
@@ -273,15 +274,18 @@ function SceneButton({
   children,
   onClick,
   secondary = false,
+  disabled = false,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   secondary?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <button
       className={`journey-btn ${secondary ? "secondary" : ""}`}
       onClick={onClick}
+      disabled={disabled}
     >
       {children}
     </button>
@@ -313,9 +317,10 @@ function IntroScene({
           A little note from {form.sender || "someone special"}
         </span>
         <h1>
-          I wasn't expecting
+          Every birthday, I’ve wanted to give you something special…
+          This time, 
           <br />
-          <em>a birthday wish like this...</em>
+          <em>I made a little something just for you...</em>
         </h1>
         <SceneButton
           onClick={() => {
@@ -333,10 +338,18 @@ function IntroScene({
 function useCurrentDate() {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   useEffect(() => {
-    const interval = window.setInterval(() => setCurrentDate(new Date()), 60_000);
+    const interval = window.setInterval(
+      () => setCurrentDate(new Date()),
+      60_000,
+    );
     return () => window.clearInterval(interval);
   }, []);
-  return new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(currentDate);
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(currentDate);
 }
 
 function CountdownScene({
@@ -425,7 +438,6 @@ function MusicScene({ onNext }: { onNext: () => void }) {
           <br />
           <em>is waiting...</em>
         </h1>
-        <p>Put on your favorite song, then press play when you’re ready.</p>
         <div className="music-control">
           <button
             aria-label={playing ? "Pause music" : "Play music"}
@@ -690,11 +702,8 @@ function BirthdayScene({ onNext }: { onNext: () => void }) {
     <div className="journey-scene birthday-scene">
       <StarField />
       <div className="scene-copy">
-        <span className="scene-kicker">The moment we've been waiting for</span>
-        <h1 className="birthday-title">
-          Happy
-          <br />
-          <em>Birthday!</em>
+        <h1 className="birthday-title birthday-page-message">
+          {birthdayDemo.page6Message}
         </h1>
         <Cake
           candlesOut={false}
@@ -727,11 +736,13 @@ function CakeScene({ onNext }: { onNext: () => void }) {
         </div>
         <SceneButton
           onClick={() => {
+            if (cut) return;
             setCut(true);
             window.setTimeout(onNext, 850);
           }}
+          disabled={cut}
         >
-          {cut ? "Yay!" : "Cut the cake"} <CakeSlice size={16} />
+          {cut ? "Cake cut!" : "Cut the cake"} <CakeSlice size={16} />
         </SceneButton>
       </div>
     </div>
@@ -775,6 +786,10 @@ function MemoriesScene({
         )}
         {currentMemory && (
           <div className="memory-card active" key={currentMemory.id}>
+            <div className="memory-card-topline">
+              <span>MEMORY {currentMemoryIndex + 1}</span>
+              <span>♡</span>
+            </div>
             <AssetImage src={currentMemory.src} alt={currentMemory.caption} />
             <span>{currentMemory.caption}</span>
           </div>
@@ -813,16 +828,27 @@ function LetterScene({
   onNext: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const hasAdvanced = useRef(false);
+
+  useEffect(() => {
+    if (!open || hasAdvanced.current) return;
+
+    const timer = window.setTimeout(() => {
+      hasAdvanced.current = true;
+      onNext();
+    }, 12000);
+
+    return () => window.clearTimeout(timer);
+  }, [open, onNext]);
+
   return (
     <div className="journey-scene letter-scene">
       <StarField />
+      <div className="letter-ambient" aria-hidden="true" />
+      <div className="letter-dust" aria-hidden="true">✦　·　✧　·　✦</div>
       <div className="scene-copy">
-        <span className="scene-kicker">The part I really wanted to say</span>
-        <h1>
-          A message
-          <br />
-          <em>from my heart.</em>
-        </h1>
+        <span className="scene-kicker letter-kicker">A little something for you</span>
+        <h1 className="letter-heading">A message<br/><em>from my heart.</em></h1>
         <div
           className={`envelope ${open ? "opened" : ""}`}
           onClick={() => setOpen(true)}
@@ -834,22 +860,21 @@ function LetterScene({
           />
           <div className="envelope-flap" />
           <div className="paper">
-            <strong>Dear {form.name || "you"},</strong>
-            <p>
-              {form.message ||
-                "You make every ordinary day feel special. I hope this year gives you back all the joy you give to everyone around you."}
+            <div className="letter-mark">♡</div>
+            <p className="letter-message">
+              {form.message || birthdayDemo.message}
             </p>
-            <p>Here's to celebrating you today and always. 🎉</p>
-            <b>
-              With love,
-              <br />
-              {form.sender || "someone who cares"}
-            </b>
+            <div className="letter-detail">✦</div>
           </div>
           {!open && <span className="envelope-cta">Tap to open</span>}
         </div>
         {open && (
-          <SceneButton onClick={onNext}>
+          <SceneButton
+            onClick={() => {
+              hasAdvanced.current = true;
+              onNext();
+            }}
+          >
             One more thing <Heart size={15} fill="currentColor" />
           </SceneButton>
         )}
